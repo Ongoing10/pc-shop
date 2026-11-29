@@ -4,6 +4,7 @@ import com.pcshop.contracts.BusinessException;
 import com.pcshop.contracts.ErrorCode;
 import com.pcshop.contracts.FieldError;
 import com.pcshop.contracts.ResponseData;
+import com.pcshop.kernel.DomainException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DuplicateKeyException;
@@ -32,6 +33,12 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ResponseData<Object>> business(BusinessException ex) {
         return ResponseEntity.status(ex.code().httpStatus())
                 .body(ResponseData.error(ex.code(), ex.getMessage(), ex.details()));
+    }
+
+    /** Vi phạm quy tắc nghiệp vụ ném từ domain (shared-kernel), cùng envelope với BusinessException. */
+    @ExceptionHandler(DomainException.class)
+    public ResponseEntity<ResponseData<Object>> domain(DomainException ex) {
+        return business(BusinessException.from(ex));
     }
 
     /** data = [{field, message}] giống phía Quarkus (ValidationExceptionMapper) để frontend gắn lỗi vào ô form. */

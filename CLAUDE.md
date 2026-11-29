@@ -63,6 +63,12 @@ Kiểm tra nhanh: `GET http://localhost:8082/api/v1/categories` trả 8 danh m�
   (validate → `VALIDATION_ERROR` + `data: [FieldError]`, optimistic lock/trùng khóa → 409). Chỉ 401 do token sai là body rỗng.
 - **Không làm base CRUD generic** (BaseController/BaseCrudService/criteria động). Viết service tường minh; đoạn nào lặp ở
   service thứ hai mới đưa vào `common-*`. Quarkus dùng Panache **repository pattern**.
+- **DDD + hexagonal (nhánh `feature/ddd-migration`, chi tiết `docs/ddd-migration.md` mục 12):** mỗi service chia
+  `domain/` (Java thuần: aggregate, value object, domain service; chỉ được dùng `common/shared-kernel`), `application/`
+  (use case + `port/out` + view), `adapter/in` (REST, Kafka consumer, job, Excel), `adapter/out` (DB, HTTP client, outbox),
+  `config/`. Quy tắc nghiệp vụ viết trong aggregate, lỗi ném `DomainException`. Entity DB (`*Row`/`*Entity`/`*Document`)
+  chỉ ở adapter; API trả view record giữ đúng tên trường JSON cũ. `ArchitectureTest` (ArchUnit) của từng service chặn
+  vi phạm ranh giới. Không đặt method `isXxx/getXxx` thừa trong record được trả ra JSON (Jackson sẽ sinh thêm trường).
 - **Lưu file:** không dùng MinIO. `local` = ổ đĩa (`data/uploads`), `dev` = Supabase Storage (TODO `SupabaseFileStorage`).
 
 ## Xác thực: Keycloak (đang thử, chưa chốt hẳn)

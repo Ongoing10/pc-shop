@@ -18,6 +18,7 @@
 
     <modules>
         <!-- Dùng chung -->
+        <module>common/shared-kernel</module>
         <module>common/shared-contracts</module>
         <module>common/shared-events</module>
         <module>common/shared-excel</module>

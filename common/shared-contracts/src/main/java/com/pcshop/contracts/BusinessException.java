@@ -1,5 +1,7 @@
 package com.pcshop.contracts;
 
+import com.pcshop.kernel.DomainException;
+
 /**
  * Lỗi nghiệp vụ. Ném ở bất kỳ service nào; exception handler của từng framework
  * (common-webflux / common-quarkus) chuyển thành {@link ResponseData} với HTTP status của {@link ErrorCode}.
@@ -35,5 +37,16 @@ public class BusinessException extends RuntimeException {
 
     public static BusinessException forbidden(String message) {
         return new BusinessException(ErrorCode.FORBIDDEN, message);
+    }
+
+    /** Lỗi từ domain (không biết HTTP) → mã lỗi chung; exception handler của hai framework dùng hàm này. */
+    public static BusinessException from(DomainException ex) {
+        ErrorCode code = switch (ex.kind()) {
+            case RULE_VIOLATION -> ErrorCode.BAD_REQUEST;
+            case NOT_FOUND -> ErrorCode.NOT_FOUND;
+            case FORBIDDEN -> ErrorCode.FORBIDDEN;
+            case CONFLICT -> ErrorCode.CONFLICT;
+        };
+        return new BusinessException(code, ex.getMessage());
     }
 }

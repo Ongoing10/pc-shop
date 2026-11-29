@@ -1,5 +1,7 @@
 package com.pcshop.contracts;
 
+import com.pcshop.kernel.DomainException;
+
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
@@ -52,11 +54,11 @@ public final class BulkErrors {
         return this;
     }
 
-    /** Chạy kiểm tra cho một dòng; BusinessException ném ra được ghi thành lỗi của dòng đó. */
+    /** Chạy kiểm tra cho một dòng; BusinessException / DomainException ném ra được ghi thành lỗi của dòng đó. */
     public void tryRun(Object id, Runnable check) {
         try {
             check.run();
-        } catch (BusinessException e) {
+        } catch (BusinessException | DomainException e) {
             add(id, e.getMessage());
         }
     }

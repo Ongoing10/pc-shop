@@ -15,6 +15,12 @@
     <artifactId>shared-contracts</artifactId>
 
     <dependencies>
+        <!-- DomainException → BusinessException (BusinessException.from) -->
+        <dependency>
+            <groupId>com.pcshop</groupId>
+            <artifactId>shared-kernel</artifactId>
+            <version>${project.version}</version>
+        </dependency>
         <dependency>
             <groupId>com.fasterxml.jackson.core</groupId>
             <artifactId>jackson-annotations</artifactId>
