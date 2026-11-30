@@ -6,6 +6,8 @@ target/
 .idea/
 *.iml
 out/
+# ...nhưng không bỏ package Java tên out (adapter/out, application/port/out)
+!**/src/**/out/
 
 # Bí mật
 .env
