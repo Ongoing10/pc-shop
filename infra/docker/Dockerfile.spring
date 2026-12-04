@@ -1,0 +1,19 @@
+FROM eclipse-temurin:21-jre-alpine
+
+ARG SERVICE_NAME
+ARG PORT=8080
+
+WORKDIR /app
+
+# Create non-root user
+RUN addgroup -S appgroup && adduser -S appuser -G appgroup
+
+# Copy fat JAR built by spring-boot-maven-plugin
+COPY ${SERVICE_NAME}/target/${SERVICE_NAME}-*.jar /app/app.jar
+
+RUN chown -R appuser:appgroup /app
+USER appuser
+
+EXPOSE ${PORT}
+
+ENTRYPOINT ["java", "-XX:+UseContainerSupport", "-XX:MaxRAMPercentage=75.0", "-jar", "/app/app.jar"]

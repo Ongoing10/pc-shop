@@ -1,0 +1,15 @@
+.git
+.github
+.idea
+.run
+data
+design
+docs
+infra/postgres
+infra/keycloak
+nexus-pc/node_modules
+nexus-pc/dist
+*.log
+*.zip
+.env
+*.env.local

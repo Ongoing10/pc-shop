@@ -1,0 +1,24 @@
+FROM eclipse-temurin:21-jre-alpine
+
+ARG SERVICE_NAME
+ARG PORT=8080
+
+WORKDIR /app
+
+# Create non-root user
+RUN addgroup -S appgroup && adduser -S appuser -G appgroup
+
+# Copy Quarkus fast-jar layout
+COPY ${SERVICE_NAME}/target/quarkus-app/lib/ /app/lib/
+COPY ${SERVICE_NAME}/target/quarkus-app/*.jar /app/
+COPY ${SERVICE_NAME}/target/quarkus-app/app/ /app/app/
+COPY ${SERVICE_NAME}/target/quarkus-app/quarkus/ /app/quarkus/
+
+RUN chown -R appuser:appgroup /app
+USER appuser
+
+EXPOSE ${PORT}
+
+ENV JAVA_OPTS_APPEND="-Dquarkus.http.host=0.0.0.0"
+
+ENTRYPOINT ["java", "-XX:+UseContainerSupport", "-XX:MaxRAMPercentage=75.0", "-jar", "/app/quarkus-run.jar"]

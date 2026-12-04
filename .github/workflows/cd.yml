@@ -1,0 +1,196 @@
+name: CD
+
+on:
+  push:
+    branches:
+      - feature/ddd-migration
+    tags:
+      - "v[0-9]*"
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  REGISTRY: ghcr.io
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  build-backend:
+    name: Build & Test Backend
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+
+      - name: Build and package all Maven modules
+        run: mvn -B clean package
+
+      - name: Upload packaged service artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-targets
+          path: |
+            gateway/target/gateway-*.jar
+            !gateway/target/*.original
+            cart-service/target/cart-service-*.jar
+            !cart-service/target/*.original
+            ordering-service/target/ordering-service-*.jar
+            !ordering-service/target/*.original
+            review-service/target/review-service-*.jar
+            !review-service/target/*.original
+            customer-service/target/quarkus-app/
+            catalog-service/target/quarkus-app/
+            inventory-service/target/quarkus-app/
+            media-service/target/quarkus-app/
+            notification-service/target/quarkus-app/
+            ai-service/target/quarkus-app/
+          retention-days: 1
+
+  publish-backend:
+    name: Publish ${{ matrix.service }}
+    needs: build-backend
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - service: gateway
+            dockerfile: infra/docker/Dockerfile.spring
+            port: "8000"
+          - service: cart-service
+            dockerfile: infra/docker/Dockerfile.spring
+            port: "8083"
+          - service: ordering-service
+            dockerfile: infra/docker/Dockerfile.spring
+            port: "8084"
+          - service: review-service
+            dockerfile: infra/docker/Dockerfile.spring
+            port: "8086"
+          - service: customer-service
+            dockerfile: infra/docker/Dockerfile.quarkus
+            port: "8081"
+          - service: catalog-service
+            dockerfile: infra/docker/Dockerfile.quarkus
+            port: "8082"
+          - service: inventory-service
+            dockerfile: infra/docker/Dockerfile.quarkus
+            port: "8085"
+          - service: ai-service
+            dockerfile: infra/docker/Dockerfile.quarkus
+            port: "8087"
+          - service: media-service
+            dockerfile: infra/docker/Dockerfile.quarkus
+            port: "8088"
+          - service: notification-service
+            dockerfile: infra/docker/Dockerfile.quarkus
+            port: "8089"
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download packaged service artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: backend-targets
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract Docker metadata
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.REGISTRY }}/${{ github.repository }}/${{ matrix.service }}
+          tags: |
+            type=ref,event=branch
+            type=ref,event=tag
+            type=sha,prefix=sha-
+
+      - name: Build and push Docker image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ${{ matrix.dockerfile }}
+          push: true
+          build-args: |
+            SERVICE_NAME=${{ matrix.service }}
+            PORT=${{ matrix.port }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha,scope=${{ matrix.service }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.service }}
+
+  publish-frontend:
+    name: Publish nexus-pc
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: nexus-pc/package-lock.json
+
+      - name: Install dependencies and typecheck
+        working-directory: nexus-pc
+        run: |
+          npm ci
+          npm run lint
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract Docker metadata
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.REGISTRY }}/${{ github.repository }}/nexus-pc
+          tags: |
+            type=ref,event=branch
+            type=ref,event=tag
+            type=sha,prefix=sha-
+
+      - name: Build and push Docker image
+        uses: docker/build-push-action@v6
+        with:
+          context: ./nexus-pc
+          file: ./nexus-pc/Dockerfile
+          push: true
+          build-args: |
+            VITE_API_BASE_URL=${{ vars.VITE_API_BASE_URL || 'http://localhost:8000/api/v1' }}
+            VITE_KEYCLOAK_URL=${{ vars.VITE_KEYCLOAK_URL || 'http://localhost:8180' }}
+            VITE_KEYCLOAK_REALM=${{ vars.VITE_KEYCLOAK_REALM || 'pcshop' }}
+            VITE_KEYCLOAK_CLIENT_ID=${{ vars.VITE_KEYCLOAK_CLIENT_ID || 'pcshop-web' }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha,scope=nexus-pc
+          cache-to: type=gha,mode=max,scope=nexus-pc
