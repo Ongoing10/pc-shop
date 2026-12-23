@@ -3,6 +3,7 @@ package com.pcshop.ai.application;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.pcshop.ai.application.port.out.AiPorts.AssistantPort;
 import com.pcshop.ai.application.port.out.AiPorts.ChatSessions;
+import com.pcshop.ai.application.port.out.AiPorts.ModelReadiness;
 import com.pcshop.ai.application.port.out.AiPorts.RequestLogs;
 import com.pcshop.ai.domain.ChatRules;
 import com.pcshop.contracts.BusinessException;
@@ -75,17 +76,16 @@ public class ChatService {
     @Inject
     ObjectMapper json;
 
-    // Cũ (Ollama): chặn chat khi đang tải model
-    // @Inject
-    // OllamaModels models;
+    /** Chặn chat khi Ollama đang tải model */
+    @Inject
+    ModelReadiness models;
 
-    // Cũ (Ollama): quarkus.langchain4j.ollama.chat-model.model-id
-    @ConfigProperty(name = "quarkus.langchain4j.ai.gemini.chat-model.model-id", defaultValue = "unknown")
+    @ConfigProperty(name = "quarkus.langchain4j.ollama.chat-model.model-id", defaultValue = "unknown")
     String model;
 
     /** Trả lời một lần (chờ hết câu trả lời). Chạy trên worker thread. */
     public ChatReply chat(String requestedSessionId, String message, UUID userId) {
-        // models.requireReady();
+        models.requireReady();
         String sessionId = start(requestedSessionId, message, userId);
         return answer(sessionId, message, userId, begin(sessionId));
     }
@@ -96,7 +96,7 @@ public class ChatService {
      * Khách đóng kết nối giữa chừng thì câu trả lời vẫn chạy xong và được lưu vào lịch sử phiên.
      */
     public Multi<ChatEvent> stream(String requestedSessionId, String message, UUID userId) {
-        // models.requireReady();
+        models.requireReady();
         String sessionId = start(requestedSessionId, message, userId);
         ChatTracker.Trace trace = begin(sessionId);
         return Multi.createFrom().emitter(emitter -> {

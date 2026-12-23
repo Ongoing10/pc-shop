@@ -14,6 +14,12 @@ public final class AiPorts {
     private AiPorts() {
     }
 
+    /** Model đã sẵn sàng chưa (vd Ollama đang tải model): chưa thì ném BusinessException báo cho người dùng. */
+    public interface ModelReadiness {
+
+        void requireReady();
+    }
+
     /** Model embedding và bộ chia đoạn. */
     public interface EmbeddingPort {
 

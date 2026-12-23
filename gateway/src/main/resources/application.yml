@@ -11,7 +11,7 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,info
+        include: health,info,prometheus
 
 # Gateway giống nhau ở cả 2 profile: các service luôn chạy trên máy mình.
 pcshop:

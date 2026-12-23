@@ -61,7 +61,7 @@ public class CommonWebfluxAutoConfiguration {
                 .httpBasic(ServerHttpSecurity.HttpBasicSpec::disable)
                 .formLogin(ServerHttpSecurity.FormLoginSpec::disable)
                 .authorizeExchange(ex -> {
-                    ex.pathMatchers("/actuator/health/**", "/swagger-ui.html", "/swagger-ui/**",
+                    ex.pathMatchers("/actuator/health/**", "/actuator/prometheus", "/swagger-ui.html", "/swagger-ui/**",
                             "/v3/api-docs/**", "/webjars/**").permitAll();
                     if (!properties.getPublicPaths().isEmpty()) {
                         ex.pathMatchers(properties.getPublicPaths().toArray(String[]::new)).permitAll();

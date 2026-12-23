@@ -7,7 +7,7 @@
       PostgreSQL : identity, media, inventory, ordering, ai
       MongoDB    : catalog, review, chat, notification  (mô tả dạng DBML để làm tài liệu, Mongo không ép schema)
   - KHÔNG có khóa ngoại xuyên service. Các cột tham chiếu sang service khác chỉ là
-    "tham chiếu logic", ghi rõ trong note (vd: 'Tham chiếu logic: identity.users.id').
+    "tham chiếu logic", ghi rõ trong note (vd: 'Tham chiếu logic: identity.users.        id').
   - Cột audit chuẩn: created_by, created_at, updated_by, updated_at (tự điền khi lưu).
     Không có bảng audit chung: truy vết dùng bảng lịch sử theo nghiệp vụ
     (order_status_histories, stock_movements, payments.raw_response, voucher_usages,

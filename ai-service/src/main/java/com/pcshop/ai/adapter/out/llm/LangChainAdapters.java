@@ -2,6 +2,7 @@ package com.pcshop.ai.adapter.out.llm;
 
 import com.pcshop.ai.application.port.out.AiPorts.AssistantPort;
 import com.pcshop.ai.application.port.out.AiPorts.EmbeddingPort;
+import com.pcshop.ai.application.port.out.AiPorts.ModelReadiness;
 import com.pcshop.ai.domain.KnowledgeRules;
 import dev.langchain4j.data.document.Document;
 import dev.langchain4j.data.document.DocumentSplitter;
@@ -43,8 +44,11 @@ public final class LangChainAdapters {
         @Inject
         EmbeddingModel model;
 
-        // Cũ (Ollama): quarkus.langchain4j.ollama.embedding-model.model-id
-        @ConfigProperty(name = "quarkus.langchain4j.ai.gemini.embedding-model.model-id", defaultValue = "unknown")
+        /** Nạp RAG và tìm kiếm báo "đang tải model" thay vì lỗi khó hiểu khi Ollama chưa có model */
+        @Inject
+        ModelReadiness readiness;
+
+        @ConfigProperty(name = "quarkus.langchain4j.ollama.embedding-model.model-id", defaultValue = "unknown")
         String modelName;
 
         @Override
@@ -59,12 +63,14 @@ public final class LangChainAdapters {
 
         @Override
         public List<float[]> embedAll(List<String> texts) {
+            readiness.requireReady();
             return model.embedAll(texts.stream().map(TextSegment::from).toList()).content().stream()
                     .map(Embedding::vector).toList();
         }
 
         @Override
         public float[] embed(String text) {
+            readiness.requireReady();
             return model.embed(text).content().vector();
         }
     }
