@@ -1,0 +1,54 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - namespace.yaml
+  - configmap.yaml
+  - secret.yaml
+  - infra.yaml
+  - services-spring.yaml
+  - services-quarkus.yaml
+  - frontend.yaml
+  - ingress.yaml
+
+# Áp chung cho 10 backend service (container nào cũng đặt tên cổng là "http"):
+# - RollingUpdate maxUnavailable 0: pod mới phải qua readinessProbe thì pod cũ mới bị tắt (cập nhật không gián đoạn,
+#   pod mới lỗi thì rollout dừng lại, pod cũ vẫn phục vụ; quay lại bản trước bằng `kubectl rollout undo`).
+# - startupProbe: JVM trong pod giới hạn 0.5 CPU khởi động mất 1-2 phút; chưa qua startupProbe thì livenessProbe
+#   chưa chạy, tránh bị kill giữa chừng (CrashLoopBackOff). Cho tối đa 5 phút.
+# - limits 512Mi: heap 192m (JAVA_TOOL_OPTIONS) + metaspace/thread/buffer của JVM vượt 384Mi thì bị OOMKilled.
+# - preStop sleep 10s: pod cũ vẫn nhận request thêm 10s trong lúc Service gỡ nó khỏi endpoints, rồi mới nhận SIGTERM
+#   (không có bước này thì lúc rolling update vài request rơi vào pod đang tắt và trả 502/503).
+patches:
+  - target:
+      kind: Deployment
+      name: "gateway|cart-service|ordering-service|review-service"
+    patch: |-
+      - op: add
+        path: /spec/strategy
+        value: { type: RollingUpdate, rollingUpdate: { maxSurge: 1, maxUnavailable: 0 } }
+      - op: add
+        path: /spec/template/spec/containers/0/startupProbe
+        value: { httpGet: { path: /actuator/health, port: http }, periodSeconds: 10, failureThreshold: 30 }
+      - op: replace
+        path: /spec/template/spec/containers/0/resources/limits/memory
+        value: 512Mi
+      - op: add
+        path: /spec/template/spec/containers/0/lifecycle
+        value: { preStop: { sleep: { seconds: 10 } } }
+  - target:
+      kind: Deployment
+      name: "customer-service|catalog-service|inventory-service|media-service|notification-service|ai-service"
+    patch: |-
+      - op: add
+        path: /spec/strategy
+        value: { type: RollingUpdate, rollingUpdate: { maxSurge: 1, maxUnavailable: 0 } }
+      - op: add
+        path: /spec/template/spec/containers/0/startupProbe
+        value: { httpGet: { path: /q/health/started, port: http }, periodSeconds: 10, failureThreshold: 30 }
+      - op: replace
+        path: /spec/template/spec/containers/0/resources/limits/memory
+        value: 512Mi
+      - op: add
+        path: /spec/template/spec/containers/0/lifecycle
+        value: { preStop: { sleep: { seconds: 10 } } }

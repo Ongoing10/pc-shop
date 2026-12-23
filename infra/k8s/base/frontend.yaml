@@ -1,0 +1,32 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: nexus-pc
+  namespace: pc-shop
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: nexus-pc } }
+  template:
+    metadata:
+      labels: { app: nexus-pc }
+    spec:
+      containers:
+        - name: nexus-pc
+          image: ghcr.io/ongoing10/pc-shop/nexus-pc:feature-ddd-migration
+          ports: [{ containerPort: 80, name: http }]
+          readinessProbe:
+            httpGet: { path: /, port: 80 }
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          resources:
+            requests: { cpu: "25m", memory: "32Mi" }
+            limits: { cpu: "100m", memory: "64Mi" }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: nexus-pc
+  namespace: pc-shop
+spec:
+  selector: { app: nexus-pc }
+  ports: [{ name: http, port: 80, targetPort: 80 }]

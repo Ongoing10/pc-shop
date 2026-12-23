@@ -1,0 +1,46 @@
+# Tạo tải liên tục vào gateway TỪ BÊN TRONG cluster để đo gián đoạn khi rolling update.
+# Không đo qua `kubectl port-forward`: port-forward gắn cứng vào một pod, pod đó bị thay là đứt kết nối.
+# Dùng lại image nexus-pc (nginx alpine, có sẵn curl, đã nằm trong Minikube) để không phải kéo image mới.
+#
+#   .\infra\k8s\scripts\load-test.ps1          (apply + xem log + tự xóa khi Ctrl+C)
+#
+# Mỗi giây in một dòng: số request OK/lỗi trong giây đó (kèm mã HTTP lỗi) và tổng cộng dồn.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: pcshop-load
+  namespace: pc-shop
+  labels: { app: pcshop-load }
+spec:
+  restartPolicy: Never
+  containers:
+    - name: load
+      image: ghcr.io/ongoing10/pc-shop/nexus-pc:feature-ddd-migration
+      imagePullPolicy: IfNotPresent
+      env:
+        - { name: TARGETS, value: "http://gateway:8000/api/v1/categories http://gateway:8000/api/v1/products?size=5" }
+        # Nghỉ giữa hai lượt (giây); 0.1 ~ 15-20 request/giây, đủ thấy trên Grafana mà không làm node 2 CPU quá tải
+        - { name: PAUSE, value: "0.1" }
+      command: ["sh", "-c"]
+      args:
+        - |
+          set -f
+          ok=0; err=0; codes=""; tok=0; terr=0; sec=$(date +%s)
+          echo "Bat dau goi: $TARGETS"
+          while true; do
+            for u in $TARGETS; do
+              c=$(curl -s -o /dev/null -m 5 -w '%{http_code}' "$u")
+              if [ "$c" = "200" ]; then ok=$((ok+1)); else err=$((err+1)); codes="$codes $c"; fi
+            done
+            now=$(date +%s)
+            if [ "$now" != "$sec" ]; then
+              tok=$((tok+ok)); terr=$((terr+err))
+              if [ "$err" -gt 0 ]; then flag="  <-- LOI, ma:$codes"; else flag=""; fi
+              echo "$(date +%H:%M:%S) ok=$ok loi=$err | tong ok=$tok loi=$terr$flag"
+              ok=0; err=0; codes=""; sec=$now
+            fi
+            sleep "$PAUSE"
+          done
+      resources:
+        requests: { cpu: "20m", memory: "16Mi" }
+        limits: { cpu: "200m", memory: "64Mi" }

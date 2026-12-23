@@ -1,0 +1,5 @@
+# node_modules của Windows chép vào image sẽ đè bản Linux do `npm ci` cài (hỏng binary native của esbuild/rollup)
+node_modules
+dist
+.env
+.env.local

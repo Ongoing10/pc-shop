@@ -1,0 +1,246 @@
+# 6 Quarkus services: customer, catalog, inventory, media, notification, ai
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: customer-service
+  namespace: pc-shop
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: customer-service } }
+  template:
+    metadata:
+      labels: { app: customer-service, stack: quarkus }
+    spec:
+      containers:
+        - name: customer-service
+          image: ghcr.io/ongoing10/pc-shop/customer-service:feature-ddd-migration
+          ports: [{ containerPort: 8081, name: http }]
+          envFrom:
+            - configMapRef: { name: pcshop-common-env }
+            - secretRef: { name: pcshop-secret }
+          readinessProbe:
+            httpGet: { path: /q/health/ready, port: 8081 }
+            initialDelaySeconds: 20
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /q/health/live, port: 8081 }
+            initialDelaySeconds: 35
+            periodSeconds: 15
+          resources:
+            requests: { cpu: "100m", memory: "192Mi" }
+            limits: { cpu: "500m", memory: "384Mi" }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: customer-service
+  namespace: pc-shop
+  labels: { app: customer-service, monitoring: quarkus }
+spec:
+  selector: { app: customer-service }
+  ports: [{ name: http, port: 8081, targetPort: 8081 }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: catalog-service
+  namespace: pc-shop
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: catalog-service } }
+  template:
+    metadata:
+      labels: { app: catalog-service, stack: quarkus }
+    spec:
+      containers:
+        - name: catalog-service
+          image: ghcr.io/ongoing10/pc-shop/catalog-service:feature-ddd-migration
+          ports: [{ containerPort: 8082, name: http }]
+          envFrom:
+            - configMapRef: { name: pcshop-common-env }
+          readinessProbe:
+            httpGet: { path: /q/health/ready, port: 8082 }
+            initialDelaySeconds: 20
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /q/health/live, port: 8082 }
+            initialDelaySeconds: 35
+            periodSeconds: 15
+          resources:
+            requests: { cpu: "100m", memory: "192Mi" }
+            limits: { cpu: "500m", memory: "384Mi" }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: catalog-service
+  namespace: pc-shop
+  labels: { app: catalog-service, monitoring: quarkus }
+spec:
+  selector: { app: catalog-service }
+  ports: [{ name: http, port: 8082, targetPort: 8082 }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: inventory-service
+  namespace: pc-shop
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: inventory-service } }
+  template:
+    metadata:
+      labels: { app: inventory-service, stack: quarkus }
+    spec:
+      containers:
+        - name: inventory-service
+          image: ghcr.io/ongoing10/pc-shop/inventory-service:feature-ddd-migration
+          ports: [{ containerPort: 8085, name: http }]
+          envFrom:
+            - configMapRef: { name: pcshop-common-env }
+            - secretRef: { name: pcshop-secret }
+          readinessProbe:
+            httpGet: { path: /q/health/ready, port: 8085 }
+            initialDelaySeconds: 20
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /q/health/live, port: 8085 }
+            initialDelaySeconds: 35
+            periodSeconds: 15
+          resources:
+            requests: { cpu: "100m", memory: "192Mi" }
+            limits: { cpu: "500m", memory: "384Mi" }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: inventory-service
+  namespace: pc-shop
+  labels: { app: inventory-service, monitoring: quarkus }
+spec:
+  selector: { app: inventory-service }
+  ports: [{ name: http, port: 8085, targetPort: 8085 }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: media-service
+  namespace: pc-shop
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: media-service } }
+  template:
+    metadata:
+      labels: { app: media-service, stack: quarkus }
+    spec:
+      containers:
+        - name: media-service
+          image: ghcr.io/ongoing10/pc-shop/media-service:feature-ddd-migration
+          ports: [{ containerPort: 8088, name: http }]
+          envFrom:
+            - configMapRef: { name: pcshop-common-env }
+            - secretRef: { name: pcshop-secret }
+          readinessProbe:
+            httpGet: { path: /q/health/ready, port: 8088 }
+            initialDelaySeconds: 20
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /q/health/live, port: 8088 }
+            initialDelaySeconds: 35
+            periodSeconds: 15
+          resources:
+            requests: { cpu: "100m", memory: "192Mi" }
+            limits: { cpu: "500m", memory: "384Mi" }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: media-service
+  namespace: pc-shop
+  labels: { app: media-service, monitoring: quarkus }
+spec:
+  selector: { app: media-service }
+  ports: [{ name: http, port: 8088, targetPort: 8088 }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: notification-service
+  namespace: pc-shop
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: notification-service } }
+  template:
+    metadata:
+      labels: { app: notification-service, stack: quarkus }
+    spec:
+      containers:
+        - name: notification-service
+          image: ghcr.io/ongoing10/pc-shop/notification-service:feature-ddd-migration
+          ports: [{ containerPort: 8089, name: http }]
+          envFrom:
+            - configMapRef: { name: pcshop-common-env }
+          readinessProbe:
+            httpGet: { path: /q/health/ready, port: 8089 }
+            initialDelaySeconds: 20
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /q/health/live, port: 8089 }
+            initialDelaySeconds: 35
+            periodSeconds: 15
+          resources:
+            requests: { cpu: "100m", memory: "192Mi" }
+            limits: { cpu: "500m", memory: "384Mi" }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: notification-service
+  namespace: pc-shop
+  labels: { app: notification-service, monitoring: quarkus }
+spec:
+  selector: { app: notification-service }
+  ports: [{ name: http, port: 8089, targetPort: 8089 }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ai-service
+  namespace: pc-shop
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: ai-service } }
+  template:
+    metadata:
+      labels: { app: ai-service, stack: quarkus }
+    spec:
+      containers:
+        - name: ai-service
+          image: ghcr.io/ongoing10/pc-shop/ai-service:feature-ddd-migration
+          ports: [{ containerPort: 8087, name: http }]
+          env:
+            - { name: PCSHOP_AI_MODELS_AUTO_PULL, value: "false" }
+          envFrom:
+            - configMapRef: { name: pcshop-common-env }
+            - secretRef: { name: pcshop-secret }
+          readinessProbe:
+            httpGet: { path: /q/health/live, port: 8087 }
+            initialDelaySeconds: 25
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /q/health/live, port: 8087 }
+            initialDelaySeconds: 40
+            periodSeconds: 15
+          resources:
+            requests: { cpu: "100m", memory: "224Mi" }
+            limits: { cpu: "500m", memory: "384Mi" }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ai-service
+  namespace: pc-shop
+  labels: { app: ai-service, monitoring: quarkus }
+spec:
+  selector: { app: ai-service }
+  ports: [{ name: http, port: 8087, targetPort: 8087 }]

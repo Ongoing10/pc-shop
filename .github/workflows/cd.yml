@@ -194,3 +194,55 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha,scope=nexus-pc
           cache-to: type=gha,mode=max,scope=nexus-pc
+
+  # Cập nhật tự động lên Minikube trên máy demo: cần một self-hosted runner (Windows, nhãn "minikube") chạy trong phiên
+  # người dùng có Docker Desktop + Minikube, và biến repo DEPLOY_MINIKUBE=true (không bật thì job bị bỏ qua, CD vẫn xanh).
+  # Chỉ cập nhật service có file thay đổi, lần lượt từng cái; bản mới lỗi thì deploy-update.ps1 tự rollout undo.
+  deploy-minikube:
+    name: Rolling update lên Minikube
+    needs: [publish-backend, publish-frontend]
+    if: vars.DEPLOY_MINIKUBE == 'true' && github.ref_type == 'branch'
+    runs-on: [self-hosted, windows, minikube]
+    concurrency:
+      group: minikube-deploy
+      cancel-in-progress: false
+    defaults:
+      run:
+        shell: powershell
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Log in to GitHub Container Registry
+        run: '"${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin'
+
+      - name: Rolling update các service đã thay đổi
+        env:
+          BEFORE: ${{ github.event.before }}
+          SHA: ${{ github.sha }}
+          REPO: ${{ github.repository }}
+        run: |
+          $backend = 'gateway','cart-service','ordering-service','review-service','customer-service',
+                     'catalog-service','inventory-service','media-service','notification-service','ai-service'
+          if (-not $env:BEFORE -or $env:BEFORE -match '^0+$') {
+            $targets = $backend + 'nexus-pc'          # chạy tay (workflow_dispatch) hoặc nhánh mới: cập nhật tất cả
+          } else {
+            $changed = git diff --name-only $env:BEFORE $env:SHA
+            $targets = @()
+            if ($changed | Where-Object { $_ -match '^(common/|pom\.xml$|infra/docker/)' }) { $targets += $backend }
+            foreach ($s in $backend + 'nexus-pc') {
+              if (($changed | Where-Object { $_ -like "$s/*" }) -and ($targets -notcontains $s)) { $targets += $s }
+            }
+          }
+          if (-not $targets) { Write-Host 'Không có service nào thay đổi.'; exit 0 }
+
+          $short = $env:SHA.Substring(0, 7)
+          $registry = "ghcr.io/$($env:REPO.ToLower())"
+          $failed = @()
+          foreach ($s in $targets) {
+            & .\infra\k8s\scripts\deploy-update.ps1 -Service $s -Image "${registry}/${s}:sha-$short" -Message "CD $short"
+            if ($LASTEXITCODE -ne 0) { $failed += $s }
+          }
+          if ($failed) { throw "Bản mới lỗi, đã tự quay lại bản trước: $($failed -join ', ')" }
