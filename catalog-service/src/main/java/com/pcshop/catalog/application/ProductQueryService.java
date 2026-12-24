@@ -73,6 +73,7 @@ public class ProductQueryService {
 
     /** Aggregate theo SKU (import Excel dựng dữ liệu cập nhật từ sản phẩm hiện có). */
     public List<Product> findAllBySku(Collection<String> skus) {
+        System.out.println("Start finding products by SKUs!");
         return products.findBySkus(skus);
     }
 
