@@ -228,26 +228,5 @@ jobs:
           BEFORE: ${{ github.event.before }}
           SHA: ${{ github.sha }}
           REPO: ${{ github.repository }}
-        run: |
-          $backend = 'gateway','cart-service','ordering-service','review-service','customer-service',
-                     'catalog-service','inventory-service','media-service','notification-service','ai-service'
-          if (-not $env:BEFORE -or $env:BEFORE -match '^0+$') {
-            $targets = $backend + 'nexus-pc'          # chạy tay (workflow_dispatch) hoặc nhánh mới: cập nhật tất cả
-          } else {
-            $changed = git diff --name-only $env:BEFORE $env:SHA
-            $targets = @()
-            if ($changed | Where-Object { $_ -match '^(common/|pom\.xml$|infra/docker/)' }) { $targets += $backend }
-            foreach ($s in $backend + 'nexus-pc') {
-              if (($changed | Where-Object { $_ -like "$s/*" }) -and ($targets -notcontains $s)) { $targets += $s }
-            }
-          }
-          if (-not $targets) { Write-Host 'Không có service nào thay đổi.'; exit 0 }
-
-          $short = $env:SHA.Substring(0, 7)
-          $registry = "ghcr.io/$($env:REPO.ToLower())"
-          $failed = @()
-          foreach ($s in $targets) {
-            & .\infra\k8s\scripts\deploy-update.ps1 -Service $s -Image "${registry}/${s}:sha-$short" -Message "CD $short"
-            if ($LASTEXITCODE -ne 0) { $failed += $s }
-          }
-          if ($failed) { throw "Bản mới lỗi, đã tự quay lại bản trước: $($failed -join ', ')" }
+        # Logic nằm trong file .ps1 có BOM: script inline được ghi ra UTF-8 không BOM, PowerShell 5.1 đọc sai tiếng Việt
+        run: .\infra\k8s\scripts\cd-deploy.ps1 -Before $env:BEFORE -Sha $env:SHA -Repo $env:REPO
