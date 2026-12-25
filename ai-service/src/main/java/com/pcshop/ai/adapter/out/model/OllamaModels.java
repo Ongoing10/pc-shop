@@ -68,8 +68,12 @@ public class OllamaModels implements ModelReadiness {
     @ConfigProperty(name = "quarkus.langchain4j.ollama.base-url")
     String baseUrl;
 
-    @ConfigProperty(name = "quarkus.langchain4j.ollama.chat-model.model-id")
-    String chatModel;
+    /**
+     * Model chat cần có trong Ollama; trống khi chat không qua Ollama (vd Gemini) thì chỉ chuẩn bị model embedding.
+     * Không đọc quarkus.langchain4j.ollama.chat-model.model-id: key đó luôn có giá trị mặc định của extension.
+     */
+    @ConfigProperty(name = "pcshop.ai.models.chat-model")
+    Optional<String> chatModel;
 
     @ConfigProperty(name = "quarkus.langchain4j.ollama.embedding-model.model-id")
     String embeddingModel;
@@ -135,7 +139,7 @@ public class OllamaModels implements ModelReadiness {
             try {
                 Set<String> installed = installedModels();
                 Set<String> required = new LinkedHashSet<>();
-                required.add(chatModel);
+                chatModel.ifPresent(required::add);
                 required.add(embeddingModel);
                 for (String model : required) {
                     ensure(model, installed);

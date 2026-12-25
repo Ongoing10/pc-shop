@@ -54,6 +54,13 @@ data:
   QUARKUS_MAILER_HOST: "mailpit"
   QUARKUS_MAILER_PORT: "1025"
 
-  # Ollama chạy trên máy Windows (dùng GPU), không chạy trong cluster. Ollama phải nghe mọi địa chỉ:
+  # Chat AI qua Gemini API (key GEMINI_API_KEY trong pcshop-secret, demo.ps1 chép từ ai-service/.env).
+  # Embedding (bge-m3) qua Ollama chạy trên máy Windows, không chạy trong cluster. Ollama phải nghe mọi địa chỉ:
   # đặt biến môi trường Windows OLLAMA_HOST=0.0.0.0 rồi khởi động lại Ollama.
   QUARKUS_LANGCHAIN4J_OLLAMA_BASE_URL: "http://host.minikube.internal:11434"
+  # Không tự tải model: ai-service luôn sẵn sàng, các chức năng khác chạy được khi không có Ollama/model.
+  # Muốn có RAG: tải tay trên máy Windows `ollama pull bge-m3`.
+  PCSHOP_AI_MODELS_AUTO_PULL: "false"
+  # Provider và model (chat, embedding) bị cố định lúc build image, KHÔNG đổi được bằng biến môi trường ở đây;
+  # muốn đổi thì sửa application.properties của ai-service rồi build lại. Timeout thì đổi được lúc chạy.
+  QUARKUS_LANGCHAIN4J_OLLAMA_TIMEOUT: "120s"

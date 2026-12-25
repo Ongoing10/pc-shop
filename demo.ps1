@@ -38,9 +38,10 @@ $repoRoot = $PSScriptRoot
 $ns = 'pc-shop'
 $registry = 'ghcr.io/ongoing10/pc-shop'
 $baseTag = 'feature-ddd-migration'
-# Thứ tự bật: service không phụ thuộc ai trước, gateway và các service được gọi nhiều sau
-$services = 'customer-service', 'inventory-service', 'media-service', 'ai-service', 'cart-service',
-            'ordering-service', 'review-service', 'gateway', 'catalog-service', 'notification-service'
+# Thứ tự bật: service không phụ thuộc ai trước, gateway và các service được gọi nhiều sau.
+# ai-service bật sau cùng: chỉ sẵn sàng khi Ollama chạy và có đủ model, thiếu thì các service khác vẫn phải lên.
+$services = 'customer-service', 'inventory-service', 'media-service', 'cart-service', 'ordering-service',
+            'review-service', 'gateway', 'catalog-service', 'notification-service', 'ai-service'
 $infra = 'postgres', 'mongo', 'redis', 'kafka', 'keycloak', 'mailpit'
 $forwards = @(
     @{ Ns = 'pc-shop'; Svc = 'nexus-pc'; Ports = '3000:80' }
@@ -150,6 +151,8 @@ if (Test-MinikubeRunning) {
         minikube addons enable ingress *> $null
     }
 }
+# Container minikube được Start bằng tay (Docker Desktop) thì cổng API server đổi mà kubeconfig vẫn trỏ cổng cũ
+minikube update-context *> $null
 kubectl config use-context minikube *> $null
 $deadline = (Get-Date).AddMinutes(2)
 do { kubectl get nodes *> $null; if ($LASTEXITCODE -ne 0) { Start-Sleep 3 } } while ($LASTEXITCODE -ne 0 -and (Get-Date) -lt $deadline)
@@ -164,6 +167,7 @@ $firstInstall = $LASTEXITCODE -ne 0
 # ConfigMap tạo từ file trong repo (apply lại mỗi lần: không đổi gì nếu file không đổi)
 kubectl apply -f infra/k8s/base/namespace.yaml *> $null
 kubectl apply -f infra/k8s/monitoring/namespace.yaml *> $null
+kubectl apply -f infra/k8s/base/configmap.yaml *> $null
 kubectl create configmap postgres-init --from-file=infra/postgres/init -n $ns --dry-run=client -o yaml | kubectl apply -f - *> $null
 kubectl create configmap keycloak-realm --from-file=infra/keycloak/realm-pcshop.json -n $ns --dry-run=client -o yaml | kubectl apply -f - *> $null
 kubectl create configmap grafana-dashboards --from-file=infra/monitoring/grafana/dashboards -n monitoring --dry-run=client -o yaml | kubectl apply -f - *> $null
@@ -229,31 +233,65 @@ if ($firstInstall) {
     kubectl scale deploy/keycloak -n $ns --replicas=1 *> $null
 }
 
+# Chat AI qua Gemini: chép GEMINI_API_KEY từ ai-service/.env (không commit) vào pcshop-secret (secret.yaml để trống)
+$envFile = Join-Path $repoRoot 'ai-service/.env'
+$geminiKey = if (Test-Path $envFile) {
+    (Get-Content $envFile | Where-Object { $_ -match '^\s*GEMINI_API_KEY\s*=' } | Select-Object -First 1) -replace '^\s*GEMINI_API_KEY\s*=\s*', '' -replace '^["'']|["'']\s*$', ''
+}
+if ($geminiKey) {
+    $geminiKey = $geminiKey.Trim()
+    $current = (kubectl get secret pcshop-secret -n $ns -o jsonpath='{.data.GEMINI_API_KEY}' 2>$null) -join ''
+    $wanted = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($geminiKey))
+    if ($current -ne $wanted) {
+        # Qua file để key không nằm trên dòng lệnh, và tránh PowerShell 5.1 làm hỏng dấu nháy khi truyền JSON cho lệnh native
+        $patch = Join-Path $env:TEMP 'pcshop-gemini-patch.json'
+        [IO.File]::WriteAllText($patch, (@{ data = @{ GEMINI_API_KEY = $wanted } } | ConvertTo-Json -Compress))
+        kubectl patch secret pcshop-secret -n $ns --type merge --patch-file $patch *> $null
+        Remove-Item $patch -Force
+        # Pod đang chạy chỉ đọc biến môi trường lúc khởi động
+        if ((kubectl get deploy ai-service -n $ns -o jsonpath='{.status.readyReplicas}' 2>$null) -eq '1') {
+            kubectl rollout restart deploy/ai-service -n $ns *> $null
+        }
+        Ok 'đã chép GEMINI_API_KEY từ ai-service/.env vào pcshop-secret'
+    }
+} else {
+    Write-Host '  Chưa có GEMINI_API_KEY trong ai-service/.env: chat AI sẽ báo lỗi (các chức năng khác vẫn chạy)' -ForegroundColor Yellow
+}
+
 # ================= 4. Bật service =================
 Step '4/6 Bật hạ tầng và từng service'
+# Node 2 CPU: 10 JVM khởi động cùng lúc thì service nào cũng quá startupProbe và khởi động lại mãi, kéo cả
+# Postgres/Keycloak không qua được readinessProbe. Tắt các service chưa sẵn sàng TRƯỚC khi chờ hạ tầng,
+# rồi bật từng cái một.
+$deploys = @{}
+foreach ($d in (Get-Json @('get', 'deploy', '-n', $ns)).items) { $deploys[$d.metadata.name] = $d }
+$notReady = @($services | Where-Object { -not $deploys[$_] -or -not (Test-DeploymentReady $deploys[$_]) })
+foreach ($s in $notReady) { kubectl scale deploy/$s -n $ns --replicas=0 *> $null }
+
 foreach ($d in $infra) {
     kubectl rollout status deploy/$d -n $ns --timeout=420s *> $null
     if ($LASTEXITCODE -ne 0) { Fail "$d chưa sẵn sàng: kubectl describe deploy/$d -n $ns" }
 }
 Ok 'hạ tầng (Postgres, Mongo, Redis, Kafka, Keycloak, Mailpit)'
 
-# Node 2 CPU: 10 JVM khởi động cùng lúc thì service nào cũng quá startupProbe và khởi động lại mãi.
-# Service nào chưa sẵn sàng thì tắt hết, rồi bật từng cái một.
-$deploys = @{}
-foreach ($d in (Get-Json @('get', 'deploy', '-n', $ns)).items) { $deploys[$d.metadata.name] = $d }
-$notReady = @($services | Where-Object { -not $deploys[$_] -or -not (Test-DeploymentReady $deploys[$_]) })
 if ($notReady.Count -eq 0) {
     Ok 'tất cả service đã sẵn sàng'
 } else {
     Write-Host "  cần bật: $($notReady -join ', ') (mỗi service 1-2 phút)"
-    foreach ($s in $notReady) { kubectl scale deploy/$s -n $ns --replicas=0 *> $null }
     $i = 0
     foreach ($s in $notReady) {
         $i++
         $t = Get-Date
         kubectl scale deploy/$s -n $ns --replicas=1 *> $null
         kubectl rollout status deploy/$s -n $ns --timeout=420s *> $null
-        if ($LASTEXITCODE -ne 0) { Fail "$s không lên được sau 7 phút: kubectl logs deploy/$s -n $ns --tail=50" }
+        if ($LASTEXITCODE -ne 0) {
+            if ($s -eq 'ai-service') {
+                # Không chặn phần còn lại vì chỉ mất chat AI
+                Write-Host "  ai-service chưa sẵn sàng sau 7 phút, xem: kubectl logs deploy/ai-service -n $ns --tail=20" -ForegroundColor Yellow
+                continue
+            }
+            Fail "$s không lên được sau 7 phút: kubectl logs deploy/$s -n $ns --tail=50"
+        }
         Ok ("[$i/$($notReady.Count)] $s ({0:N0}s)" -f ((Get-Date) - $t).TotalSeconds)
     }
 }
@@ -283,6 +321,33 @@ while (-not $apiOk -and (Get-Date) -lt $deadline) {
 }
 if ($apiOk) { Ok 'GET http://localhost:8000/api/v1/categories trả 200' }
 else { Write-Host '  API qua gateway chưa trả 200, thử lại sau ít phút' -ForegroundColor Yellow }
+
+# Trợ lý AI: chat qua Gemini; RAG cần Ollama (bge-m3) chạy trên Windows (ngoài cụm), thiếu thì chỉ cảnh báo
+$aiModels = @('bge-m3')
+$have = @()
+try { $have = @((Invoke-RestMethod 'http://localhost:11434/api/tags' -TimeoutSec 5).models.name) } catch { }
+$missingModels = @($aiModels | Where-Object { $m = $_; -not ($have | Where-Object { $_ -eq $m -or $_ -eq "${m}:latest" }) })
+if (-not $have) {
+    Write-Host '  Ollama chưa chạy: chat AI không tra được kho tri thức. Mở Ollama (biến OLLAMA_HOST=0.0.0.0) rồi chạy lại .\demo.ps1' -ForegroundColor Yellow
+} elseif ($missingModels) {
+    Write-Host "  Ollama thiếu model: $($missingModels -join ', '). Tải bằng ollama pull" -ForegroundColor Yellow
+} else {
+    Ok 'Ollama có bge-m3 (embedding cho RAG)'
+    # Tri thức nhúng bằng model khác (vd dump cũ dùng Gemini) thì vector không so được với câu hỏi: nhúng lại bằng bge-m3
+    $stale = (kubectl exec -n $ns deploy/postgres -- psql -U pcshop -d pcshop -Atc "select count(*) from ai.knowledge_documents where status = 3 and embedding_model <> 'bge-m3'" 2>$null) -join ''
+    if ($stale -match '^\d+$' -and [int]$stale -gt 0 -and $apiOk) {
+        Write-Host "  $stale tài liệu tri thức nhúng bằng model khác, đang nhúng lại sản phẩm bằng bge-m3..."
+        try {
+            $tok = Invoke-RestMethod 'http://localhost:8180/realms/pcshop/protocol/openid-connect/token' -Method Post -TimeoutSec 30 `
+                -Body @{ grant_type = 'password'; client_id = 'pcshop-web'; username = 'admin1'; password = '123456' }
+            $sync = Invoke-RestMethod 'http://localhost:8000/api/v1/admin/knowledge/sync-products' -Method Post -TimeoutSec 900 `
+                -Headers @{ Authorization = "Bearer $($tok.access_token)" }
+            Ok "nhúng lại $($sync.data.indexed)/$($sync.data.total) sản phẩm"
+        } catch {
+            Write-Host "  nhúng lại chưa được ($($_.Exception.Message)); gọi tay POST /api/v1/admin/knowledge/sync-products bằng admin1" -ForegroundColor Yellow
+        }
+    }
+}
 
 # ================= 6. Xong =================
 Step '6/6 Sẵn sàng'

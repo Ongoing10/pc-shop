@@ -11,7 +11,8 @@ import jakarta.enterprise.context.ApplicationScoped;
  * sessionId (lưu ở Mongo qua ChatSessionStore). Quarkus tự sinh phần cài đặt của interface này.
  * Phải là @ApplicationScoped: mặc định AI service là @RequestScoped và XÓA bộ nhớ hội thoại khi request kết thúc.
  */
-@RegisterAiService(retrievalAugmentor = ShopRetrievalAugmentor.class, tools = ShopTools.class)
+@RegisterAiService(chatLanguageModelSupplier = GeminiChatModel.Supplier.class,
+        retrievalAugmentor = ShopRetrievalAugmentor.class, tools = ShopTools.class)
 @ApplicationScoped
 public interface ShopAssistant {
 

@@ -80,7 +80,8 @@ public class ChatService {
     @Inject
     ModelReadiness models;
 
-    @ConfigProperty(name = "quarkus.langchain4j.ollama.chat-model.model-id", defaultValue = "unknown")
+    // Cũ (chat qua Ollama): quarkus.langchain4j.ollama.chat-model.model-id
+    @ConfigProperty(name = "pcshop.ai.gemini.model-id", defaultValue = "unknown")
     String model;
 
     /** Trả lời một lần (chờ hết câu trả lời). Chạy trên worker thread. */

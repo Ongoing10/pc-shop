@@ -81,6 +81,8 @@ if ($LASTEXITCODE -ne 0) { throw "Không đọc được $deployment trong names
 # ---- 1. Build image ----
 if ($Image) {
     $newImage = $Image
+    # Lịch sử rollout ghi đúng tag của image (vd sha-749665b), không phải tag mặc định theo giờ
+    $Tag = ($Image -split ':')[-1]
     docker image inspect $newImage *> $null
     if ($LASTEXITCODE -ne 0) {
         Step "Kéo image $newImage"
